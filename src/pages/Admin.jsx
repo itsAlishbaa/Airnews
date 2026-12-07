@@ -1,5 +1,4 @@
-import { POSTS_URL, UPLOAD_URL, postImage, FALLBACK_IMAGE } from '../lib/api';
-// src/pages/Admin.jsx
+import { POSTS_URL, UPLOAD_URL, API_BASE_URL, postImage, FALLBACK_IMAGE } from "../lib/api";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -14,11 +13,11 @@ import {
   HiDownload,
   HiUpload,
   HiSearch,
+  HiShieldCheck,
 } from "react-icons/hi";
 import { FaImage } from "react-icons/fa";
 
 const API_URL = POSTS_URL;
-
 
 const emptyPost = {
   id: 0,
@@ -27,11 +26,11 @@ const emptyPost = {
   subHeading: "",
   description: "",
   image: "",
-  category: "politics",
+  category: "education",
   isTrending: false,
-  isLocal: false,
+  isLocal: true,
   likes: 0,
-  comments: 0,
+  comments: [],
   uploadedDate: "",
   uploadedTime: "",
   day: "",
@@ -39,23 +38,16 @@ const emptyPost = {
 };
 
 const categories = [
-  "politics",
-  "sport",
-  "entertainment",
-  "technology",
   "education",
-  "artificial intelligence",
-  "health",
-  "disasters",
-  "breaking news",
-  "local",
+  "technology",
+  "scholarships",
+  "events",
+  "campus",
   "business",
-  "science",
-  "environment",
-  "lifestyle",
-  "world",
-  "crime",
-  "Opinion"
+  "sports",
+  "breaking news",
+  "artificial intelligence",
+  "announcements",
 ];
 
 const daysOfWeek = [
@@ -68,7 +60,7 @@ const daysOfWeek = [
   "Saturday",
 ];
 
-const Admin = () => {
+const Admin = ({ isAdmin }) => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -82,6 +74,14 @@ const Admin = () => {
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
+  const getAdminHeaders = (json = true) => {
+    const headers = {
+      "x-admin-password": sessionStorage.getItem("au_admin_pass") || "",
+    };
+    if (json) headers["Content-Type"] = "application/json";
+    return headers;
+  };
+
   // ---------- Load posts ----------
   const loadPosts = async () => {
     try {
@@ -92,7 +92,7 @@ const Admin = () => {
       setPosts(data);
     } catch (err) {
       console.error("Error loading posts:", err);
-      const stored = localStorage.getItem("unfilterpoint_posts");
+      const stored = localStorage.getItem("airnews_posts");
       if (stored) setPosts(JSON.parse(stored));
     } finally {
       setLoading(false);
@@ -103,6 +103,25 @@ const Admin = () => {
     loadPosts();
   }, []);
 
+  // ---------- Lock Screen for Non-Admins (Students) ----------
+  if (!isAdmin) {
+    return (
+      <div className="min-h-[70vh] bg-[#f1f1f1] flex items-center justify-center px-4">
+        <div className="bg-white rounded-3xl shadow-xl p-8 max-w-md w-full text-center border-t-4 border-[#ff0000]">
+          <div className="w-16 h-16 rounded-full bg-red-50 text-[#ff0000] flex items-center justify-center mx-auto mb-4">
+            <HiShieldCheck className="text-4xl" />
+          </div>
+          <h2 className="text-2xl font-extrabold text-black mb-2">
+            Administrator Access Only
+          </h2>
+          <p className="text-gray-500 text-sm">
+            Please click the red <strong>Admin</strong> button in the top navigation bar and enter the Administrator Password to manage Air University posts and drive backups.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // ---------- Save post ----------
   const savePost = async (post) => {
     try {
@@ -110,7 +129,7 @@ const Admin = () => {
         const { id, ...newPost } = post;
         const res = await fetch(API_URL, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminHeaders(true),
           body: JSON.stringify(newPost),
         });
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
@@ -118,8 +137,8 @@ const Admin = () => {
         setPosts((prev) => [created, ...prev]);
       } else {
         const res = await fetch(`${API_URL}/${post.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          method: "PATCH",
+          headers: getAdminHeaders(true),
           body: JSON.stringify(post),
         });
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
@@ -128,7 +147,7 @@ const Admin = () => {
       }
     } catch (error) {
       console.error("Save error:", error);
-      alert("Failed to save post. Check console for details.");
+      alert("Failed to save post. Make sure you are logged in as Administrator.");
       throw error;
     }
   };
@@ -136,24 +155,30 @@ const Admin = () => {
   // ---------- CRUD actions ----------
   const deletePost = async (id) => {
     if (!window.confirm("Are you sure you want to delete this post?")) return;
-    await fetch(`${API_URL}/${id}`, { method: "DELETE" });
-    setPosts((prev) => prev.filter((p) => p.id !== id));
+    const res = await fetch(`${API_URL}/${id}`, {
+      method: "DELETE",
+      headers: getAdminHeaders(false),
+    });
+    if (res.ok) {
+      setPosts((prev) => prev.filter((p) => p.id !== id));
+    } else {
+      alert("Unauthorized! Please re-login as Administrator.");
+    }
   };
 
   const toggleStatus = async (id) => {
     const post = posts.find((p) => p.id === id);
     if (!post) return;
-    const updated = {
-      ...post,
-      status: post.status === "active" ? "inactive" : "active",
-    };
+    const newStatus = post.status === "active" ? "inactive" : "active";
     const res = await fetch(`${API_URL}/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updated),
+      method: "PATCH",
+      headers: getAdminHeaders(true),
+      body: JSON.stringify({ status: newStatus }),
     });
-    const result = await res.json();
-    setPosts((prev) => prev.map((p) => (p.id === result.id ? result : p)));
+    if (res.ok) {
+      const result = await res.json();
+      setPosts((prev) => prev.map((p) => (p.id === result.id ? result : p)));
+    }
   };
 
   const editPost = (post) => {
@@ -183,13 +208,14 @@ const Admin = () => {
     }
 
     setUploadingImage(true);
-    const formData = new FormData();
-    formData.append("image", file);
+    const fd = new FormData();
+    fd.append("image", file);
 
     try {
       const res = await fetch(UPLOAD_URL, {
         method: "POST",
-        body: formData,
+        headers: getAdminHeaders(false),
+        body: fd,
       });
       if (!res.ok) {
         const error = await res.json();
@@ -254,14 +280,31 @@ const Admin = () => {
     }
   };
 
-  // ---------- Export / Import ----------
-  const exportData = () => {
+  // ---------- Export Local Drive JSON Backup ----------
+  const exportData = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/backup`, {
+        headers: getAdminHeaders(false),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `AirNews_Drive_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    } catch {
+      // Fallback to client export
+    }
     const dataStr = JSON.stringify(posts, null, 2);
     const blob = new Blob([dataStr], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "database.json";
+    a.download = "air_news_backup.json";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -272,13 +315,14 @@ const Admin = () => {
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const data = JSON.parse(ev.target.result);
+        const parsed = JSON.parse(ev.target.result);
+        const data = Array.isArray(parsed) ? parsed : parsed.posts;
         if (Array.isArray(data)) {
-          localStorage.setItem("unfilterpoint_posts", JSON.stringify(data));
+          localStorage.setItem("airnews_posts", JSON.stringify(data));
           setPosts(data);
-          alert("Data imported to localStorage. To persist to database.json, please replace the file manually.");
+          alert("Backup JSON loaded into view!");
         } else {
-          alert("Invalid JSON – expected an array.");
+          alert("Invalid JSON format.");
         }
       } catch (err) {
         alert("Error parsing JSON: " + err.message);
@@ -308,7 +352,10 @@ const Admin = () => {
   const totalPosts = posts.length;
   const activePosts = posts.filter((p) => p.status === "active").length;
   const totalLikes = posts.reduce((sum, p) => sum + (p.likes || 0), 0);
-  const totalComments = posts.reduce((sum, p) => sum + (p.comments || 0), 0);
+  const totalComments = posts.reduce(
+    (sum, p) => sum + (Array.isArray(p.comments) ? p.comments.length : p.comments || 0),
+    0
+  );
 
   if (loading) {
     return (
@@ -324,8 +371,12 @@ const Admin = () => {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between mb-8 gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold text-black">Admin Panel</h1>
-            <p className="text-gray-500 text-sm">Manage your news and blog posts</p>
+            <h1 className="text-3xl font-extrabold text-black">
+              Air University Admin Panel
+            </h1>
+            <p className="text-gray-500 text-sm">
+              Manage campus news &amp; blogs — auto-synced to local drive backup
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <button
@@ -341,7 +392,7 @@ const Admin = () => {
               onClick={exportData}
               className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50"
             >
-              <HiDownload /> Export JSON
+              <HiDownload /> Download Drive Backup
             </button>
             <label className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50 cursor-pointer">
               <HiUpload /> Import JSON
@@ -508,7 +559,10 @@ const Admin = () => {
                       <div className="mt-2">
                         <img
                           src={imagePreview || FALLBACK_IMAGE}
-                onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = FALLBACK_IMAGE; }}
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = FALLBACK_IMAGE;
+                          }}
                           alt="Preview"
                           className="h-24 w-auto rounded-lg border border-gray-200 object-cover"
                         />
@@ -579,35 +633,8 @@ const Admin = () => {
                         checked={formData.isLocal}
                         onChange={handleChange}
                       />
-                      Local News
+                      Local Campus News
                     </label>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Likes
-                      </label>
-                      <input
-                        type="number"
-                        name="likes"
-                        value={formData.likes || 0}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Comments
-                      </label>
-                      <input
-                        type="number"
-                        name="comments"
-                        value={formData.comments || 0}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
-                      />
-                    </div>
                   </div>
                 </div>
 
@@ -622,26 +649,13 @@ const Admin = () => {
                   <button
                     type="submit"
                     disabled={isSubmitting || uploadingImage}
-                    className="px-6 py-2 bg-[#ff0000] text-white rounded-full font-bold shadow-md hover:shadow-lg transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    className="px-6 py-2 bg-[#ff0000] text-white rounded-full font-bold shadow-md hover:shadow-lg transition-all hover:scale-105 disabled:opacity-50"
                   >
-                    {isSubmitting ? (
-                      <>
-                        <svg
-                          className="animate-spin h-5 w-5 text-white"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                        </svg>
-                        Saving...
-                      </>
-                    ) : editingId ? (
-                      "Update Post"
-                    ) : (
-                      "Publish Post"
-                    )}
+                    {isSubmitting
+                      ? "Saving..."
+                      : editingId
+                        ? "Update Post"
+                        : "Publish Post"}
                   </button>
                 </div>
               </form>
@@ -686,7 +700,9 @@ const Admin = () => {
           {filteredPosts.length === 0 ? (
             <div className="text-center py-16">
               <p className="text-gray-500 text-lg">No posts found.</p>
-              <p className="text-gray-400 text-sm">Add your first post by clicking "Add New Post".</p>
+              <p className="text-gray-400 text-sm">
+                Add your first post by clicking "Add New Post".
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -711,32 +727,66 @@ const Admin = () => {
                         {post.heading}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${post.type === "news" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"}`}>
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${post.type === "news"
+                            ? "bg-blue-100 text-blue-700"
+                            : "bg-purple-100 text-purple-700"
+                            }`}
+                        >
                           {post.type}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-600">{post.category}</td>
                       <td className="px-4 py-3">
-                        <span className="flex items-center gap-1"><HiThumbUp className="text-red-500" /> {post.likes || 0}</span>
+                        <span className="flex items-center gap-1">
+                          <HiThumbUp className="text-red-500" /> {post.likes || 0}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="flex items-center gap-1"><HiChatAlt className="text-blue-500" /> {post.comments || 0}</span>
+                        <span className="flex items-center gap-1">
+                          <HiChatAlt className="text-blue-500" />{" "}
+                          {Array.isArray(post.comments) ? post.comments.length : post.comments || 0}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${post.status === "active" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-bold ${post.status === "active"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-gray-200 text-gray-600"
+                            }`}
+                        >
                           {post.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <button onClick={() => editPost(post)} className="text-blue-600 hover:text-blue-800 p-1 rounded hover:bg-blue-50" title="Edit">
+                          <button
+                            onClick={() => editPost(post)}
+                            className="text-blue-600 hover:text-blue-800 p-1 rounded hover:bg-blue-50"
+                            title="Edit"
+                          >
                             <HiPencil className="text-lg" />
                           </button>
-                          <button onClick={() => deletePost(post.id)} className="text-red-600 hover:text-red-800 p-1 rounded hover:bg-red-50" title="Delete">
+                          <button
+                            onClick={() => deletePost(post.id)}
+                            className="text-red-600 hover:text-red-800 p-1 rounded hover:bg-red-50"
+                            title="Delete"
+                          >
                             <HiTrash className="text-lg" />
                           </button>
-                          <button onClick={() => toggleStatus(post.id)} className={`p-1 rounded ${post.status === "active" ? "text-gray-400 hover:text-gray-700 hover:bg-gray-100" : "text-green-600 hover:text-green-800 hover:bg-green-50"}`} title={post.status === "active" ? "Set Inactive" : "Set Active"}>
-                            {post.status === "active" ? <HiEyeOff className="text-lg" /> : <HiEye className="text-lg" />}
+                          <button
+                            onClick={() => toggleStatus(post.id)}
+                            className={`p-1 rounded ${post.status === "active"
+                              ? "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                              : "text-green-600 hover:text-green-800 hover:bg-green-50"
+                              }`}
+                            title={post.status === "active" ? "Set Inactive" : "Set Active"}
+                          >
+                            {post.status === "active" ? (
+                              <HiEyeOff className="text-lg" />
+                            ) : (
+                              <HiEye className="text-lg" />
+                            )}
                           </button>
                         </div>
                       </td>

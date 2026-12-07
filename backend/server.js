@@ -64,6 +64,14 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
+// Dedicated Image Upload Endpoint (supports both /upload and /posts/upload)
+const handleImageUpload = (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No image file uploaded" });
+  res.json({ imageUrl: `/images/${req.file.filename}` });
+};
+app.post("/upload", verifyAdmin, upload.single("image"), handleImageUpload);
+app.post("/posts/upload", verifyAdmin, upload.single("image"), handleImageUpload);
+
 // Admin Login Check Endpoint
 app.post("/admin/login", (req, res) => {
   const { password } = req.body;
