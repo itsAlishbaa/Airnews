@@ -1,28 +1,9 @@
 {
-  "exportedAt": "2026-12-07T06:33:08.562Z",
-  "totalPosts": 13,
+  "exportedAt": "2026-12-07T07:03:51.795Z",
+  "totalPosts": 12,
   "posts": [
     {
-      "_id": "6b1653245a682d50c2c080c0",
-      "id": 13,
-      "type": "news",
-      "heading": "Air Nexis",
-      "subHeading": "Sports week",
-      "description": "sample data",
-      "image": "",
-      "category": "events",
-      "isTrending": false,
-      "isLocal": true,
-      "likes": 0,
-      "comments": [],
-      "uploadedDate": "2026-12-07",
-      "uploadedTime": "11:33 AM",
-      "day": "Monday",
-      "status": "active",
-      "__v": 0
-    },
-    {
-      "_id": "6b164df15bec301f23f71f6f",
+      "_id": "6b165a05f46afd9b60e45a64",
       "id": 12,
       "type": "news",
       "heading": "Spring 2027 Undergraduate Admissions Open Across All Campuses",
@@ -32,7 +13,7 @@
       "category": "education",
       "isTrending": false,
       "isLocal": true,
-      "likes": 73,
+      "likes": 74,
       "comments": [],
       "uploadedDate": "2026-11-25",
       "uploadedTime": "09:00",
@@ -41,7 +22,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f6e",
+      "_id": "6b165a05f46afd9b60e45a63",
       "id": 11,
       "type": "blog",
       "heading": "Career Fair 2026: 60+ Top Tech & Engineering Firms On Campus Next Week",
@@ -62,7 +43,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f6d",
+      "_id": "6b165a05f46afd9b60e45a62",
       "id": 10,
       "type": "news",
       "heading": "Annual Blood Donation & Free Medical Camp Organized by AU Welfare Society",
@@ -72,7 +53,7 @@
       "category": "campus",
       "isTrending": false,
       "isLocal": true,
-      "likes": 88,
+      "likes": 89,
       "comments": [],
       "uploadedDate": "2026-11-27",
       "uploadedTime": "12:10",
@@ -81,7 +62,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f6c",
+      "_id": "6b165a05f46afd9b60e45a61",
       "id": 9,
       "type": "blog",
       "heading": "Cybersecurity Awareness Workshop Held in Collaboration with National CERT",
@@ -100,7 +81,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f6b",
+      "_id": "6b165a05f46afd9b60e45a60",
       "id": 8,
       "type": "news",
       "heading": "Central Library Announces 24/7 Reading Hall Access During Exam Weeks",
@@ -110,7 +91,7 @@
       "category": "education",
       "isTrending": false,
       "isLocal": true,
-      "likes": 129,
+      "likes": 130,
       "comments": [
         "Best decision by library management!"
       ],
@@ -121,7 +102,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f6a",
+      "_id": "6b165a05f46afd9b60e45a5f",
       "id": 7,
       "type": "blog",
       "heading": "Inside Air University's Student Startup Incubation Cohort",
@@ -140,7 +121,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f69",
+      "_id": "6b165a05f46afd9b60e45a5e",
       "id": 6,
       "type": "news",
       "heading": "Updated Winter Shuttle & Metro Feeder Bus Timings for Islamabad & Rawalpindi",
@@ -150,7 +131,7 @@
       "category": "campus",
       "isTrending": false,
       "isLocal": true,
-      "likes": 65,
+      "likes": 66,
       "comments": [
         "Route 4 timing update share karne ka shukriya!"
       ],
@@ -161,7 +142,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f68",
+      "_id": "6b165a05f46afd9b60e45a5d",
       "id": 5,
       "type": "blog",
       "heading": "Inter-Departmental Sports Gala 2026: CS vs Avionics Cricket Final",
@@ -182,7 +163,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f67",
+      "_id": "6b165a05f46afd9b60e45a5c",
       "id": 4,
       "type": "news",
       "heading": "HEC Need-Based & Air University Merit Scholarships Open for Spring",
@@ -192,7 +173,7 @@
       "category": "scholarships",
       "isTrending": true,
       "isLocal": true,
-      "likes": 143,
+      "likes": 144,
       "comments": [
         "Form Admin Block Room 104 se mil raha hai."
       ],
@@ -203,7 +184,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f66",
+      "_id": "6b165a05f46afd9b60e45a5b",
       "id": 3,
       "type": "blog",
       "heading": "AU Computing Society Hosts 36-Hour National Hackathon 'AirTech 2026'",
@@ -224,7 +205,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f65",
+      "_id": "6b165a05f46afd9b60e45a5a",
       "id": 2,
       "type": "news",
       "heading": "Air University Aerospace & AI Research Center Inaugurated",
@@ -246,7 +227,7 @@
       "__v": 0
     },
     {
-      "_id": "6b164df15bec301f23f71f64",
+      "_id": "6b165a05f46afd9b60e45a59",
       "id": 1,
       "type": "news",
       "heading": "Air University Announces Fall 2026 Final Examination Schedule",

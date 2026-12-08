@@ -150,20 +150,24 @@ app.post("/posts", verifyAdmin, upload.single("image"), async (req, res) => {
   }
 });
 
-// PATCH Update Post (Students can like/comment; Admin can edit anything)
-app.patch("/posts/:id", async (req, res) => {
+// UPDATE Post (Supports both PATCH & PUT for Likes, Comments, and Admin Edits)
+const handleUpdatePost = async (req, res) => {
   try {
     const updated = await Post.findOneAndUpdate(
       { id: Number(req.params.id) },
       { $set: req.body },
       { new: true }
     );
+    if (!updated) return res.status(404).json({ error: "Post not found" });
     await syncDriveBackup();
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
-});
+};
+
+app.patch("/posts/:id", handleUpdatePost);
+app.put("/posts/:id", handleUpdatePost);
 
 // DELETE Post (Admin Password Required)
 app.delete("/posts/:id", verifyAdmin, async (req, res) => {
