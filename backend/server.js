@@ -19,11 +19,6 @@ if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
 
 app.use("/images", express.static(imagesDir));
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("✅ MongoDB Connected Successfully"))
-  .catch((err) => console.error("❌ MongoDB Connection Error:", err));
-
 // Auto-Backup Helper: Saves all MongoDB posts to local drive JSON file
 async function syncDriveBackup() {
   try {
@@ -45,6 +40,15 @@ async function syncDriveBackup() {
     console.error("Backup sync error:", err);
   }
 }
+
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(async () => {
+    console.log("✅ MongoDB Connected Successfully");
+    await syncDriveBackup();
+    console.log("💾 Local Drive Backup synced at:", path.join(backupDir, "air_news_drive_backup.json"));
+  })
+  .catch((err) => console.error("❌ MongoDB Connection Error:", err));
 
 // Admin Password Verification Middleware
 function verifyAdmin(req, res, next) {
@@ -144,7 +148,15 @@ app.post("/posts", verifyAdmin, upload.single("image"), async (req, res) => {
 
     await newPost.save();
     await syncDriveBackup();
-    res.status(201).json(newPost);
+
+    res.status(201).json({
+      ...newPost.toObject(),
+      _storageInfo: {
+        database: "MongoDB (air_news -> posts)",
+        driveBackupFile: path.join(backupDir, "air_news_drive_backup.json"),
+        imageSavedAs: newPost.image || "No custom image",
+      },
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -160,7 +172,15 @@ const handleUpdatePost = async (req, res) => {
     );
     if (!updated) return res.status(404).json({ error: "Post not found" });
     await syncDriveBackup();
-    res.json(updated);
+
+    res.json({
+      ...updated.toObject(),
+      _storageInfo: {
+        database: "MongoDB (air_news -> posts)",
+        driveBackupFile: path.join(backupDir, "air_news_drive_backup.json"),
+        imageSavedAs: updated.image || "No custom image",
+      },
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

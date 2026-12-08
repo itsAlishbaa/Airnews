@@ -14,6 +14,8 @@ import {
   HiUpload,
   HiSearch,
   HiShieldCheck,
+  HiCheckCircle,
+  HiCode,
 } from "react-icons/hi";
 import { FaImage } from "react-icons/fa";
 
@@ -72,6 +74,8 @@ const Admin = ({ isAdmin }) => {
   const [filterStatus, setFilterStatus] = useState("all");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [lastSavedReceipt, setLastSavedReceipt] = useState(null);
+  const [showJsonModal, setShowJsonModal] = useState(false);
   const fileInputRef = useRef(null);
 
   const getAdminHeaders = (json = true) => {
@@ -82,7 +86,6 @@ const Admin = ({ isAdmin }) => {
     return headers;
   };
 
-  // ---------- Load posts ----------
   const loadPosts = async () => {
     try {
       setLoading(true);
@@ -92,8 +95,6 @@ const Admin = ({ isAdmin }) => {
       setPosts(data);
     } catch (err) {
       console.error("Error loading posts:", err);
-      const stored = localStorage.getItem("airnews_posts");
-      if (stored) setPosts(JSON.parse(stored));
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,6 @@ const Admin = ({ isAdmin }) => {
     loadPosts();
   }, []);
 
-  // ---------- Lock Screen for Non-Admins (Students) ----------
   if (!isAdmin) {
     return (
       <div className="min-h-[70vh] bg-[#f1f1f1] flex items-center justify-center px-4">
@@ -115,14 +115,13 @@ const Admin = ({ isAdmin }) => {
             Administrator Access Only
           </h2>
           <p className="text-gray-500 text-sm">
-            Please click the red <strong>Admin</strong> button in the top navigation bar and enter the Administrator Password to manage Air University posts and drive backups.
+            Please click the red <strong>Admin</strong> button in the top navigation bar and enter the Administrator Password.
           </p>
         </div>
       </div>
     );
   }
 
-  // ---------- Save post ----------
   const savePost = async (post) => {
     try {
       if (post.id === 0) {
@@ -135,6 +134,17 @@ const Admin = ({ isAdmin }) => {
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const created = await res.json();
         setPosts((prev) => [created, ...prev]);
+        setLastSavedReceipt({
+          action: "Created New Post",
+          id: created.id,
+          heading: created.heading,
+          image: created.image,
+          database: "MongoDB (air_news -> posts collection)",
+          driveFile:
+            created._storageInfo?.driveBackupFile ||
+            "backend/backups/air_news_drive_backup.json",
+          time: new Date().toLocaleTimeString(),
+        });
       } else {
         const res = await fetch(`${API_URL}/${post.id}`, {
           method: "PATCH",
@@ -144,15 +154,23 @@ const Admin = ({ isAdmin }) => {
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const updated = await res.json();
         setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        setLastSavedReceipt({
+          action: "Updated Post",
+          id: updated.id,
+          heading: updated.heading,
+          image: updated.image,
+          database: "MongoDB (air_news -> posts collection)",
+          driveFile: "backend/backups/air_news_drive_backup.json",
+          time: new Date().toLocaleTimeString(),
+        });
       }
     } catch (error) {
       console.error("Save error:", error);
-      alert("Failed to save post. Make sure you are logged in as Administrator.");
+      alert("Failed to save post. Make sure backend server is running and you are logged in.");
       throw error;
     }
   };
 
-  // ---------- CRUD actions ----------
   const deletePost = async (id) => {
     if (!window.confirm("Are you sure you want to delete this post?")) return;
     const res = await fetch(`${API_URL}/${id}`, {
@@ -161,8 +179,6 @@ const Admin = ({ isAdmin }) => {
     });
     if (res.ok) {
       setPosts((prev) => prev.filter((p) => p.id !== id));
-    } else {
-      alert("Unauthorized! Please re-login as Administrator.");
     }
   };
 
@@ -197,7 +213,6 @@ const Admin = ({ isAdmin }) => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // ---------- Image upload (file → server) ----------
   const handleImageChange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -238,7 +253,6 @@ const Admin = ({ isAdmin }) => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // ---------- Form handlers ----------
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     if (type === "checkbox") {
@@ -280,7 +294,6 @@ const Admin = ({ isAdmin }) => {
     }
   };
 
-  // ---------- Export Local Drive JSON Backup ----------
   const exportData = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/admin/backup`, {
@@ -297,7 +310,7 @@ const Admin = ({ isAdmin }) => {
         return;
       }
     } catch {
-      // Fallback to client export
+      // fallback
     }
     const dataStr = JSON.stringify(posts, null, 2);
     const blob = new Blob([dataStr], { type: "application/json" });
@@ -318,11 +331,8 @@ const Admin = ({ isAdmin }) => {
         const parsed = JSON.parse(ev.target.result);
         const data = Array.isArray(parsed) ? parsed : parsed.posts;
         if (Array.isArray(data)) {
-          localStorage.setItem("airnews_posts", JSON.stringify(data));
           setPosts(data);
           alert("Backup JSON loaded into view!");
-        } else {
-          alert("Invalid JSON format.");
         }
       } catch (err) {
         alert("Error parsing JSON: " + err.message);
@@ -332,7 +342,6 @@ const Admin = ({ isAdmin }) => {
     e.target.value = "";
   };
 
-  // ---------- Filter & Search ----------
   const filteredPosts = posts
     .filter((p) => {
       if (filterType !== "all" && p.type !== filterType) return false;
@@ -369,42 +378,93 @@ const Admin = ({ isAdmin }) => {
     <div className="min-h-screen bg-[#f1f1f1] py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between mb-8 gap-4">
+        <div className="flex flex-wrap items-center justify-between mb-6 gap-4">
           <div>
             <h1 className="text-3xl font-extrabold text-black">
               Air University Admin Panel
             </h1>
             <p className="text-gray-500 text-sm">
-              Manage campus news &amp; blogs — auto-synced to local drive backup
+              Stored in MongoDB + auto-backed up to <code className="text-xs bg-gray-200 px-1.5 py-0.5 rounded">backend/backups/air_news_drive_backup.json</code>
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <button
               onClick={() => {
                 resetForm();
                 setShowForm(true);
               }}
-              className="bg-[#ff0000] text-white px-5 py-2 rounded-full font-semibold shadow-md hover:shadow-lg flex items-center gap-2 transition-all hover:scale-105"
+              className="bg-[#ff0000] text-white px-5 py-2 rounded-full font-semibold shadow-md hover:shadow-lg flex items-center gap-2 transition-all hover:scale-105 text-sm"
             >
               <HiPlus className="text-lg" /> Add New Post
             </button>
             <button
-              onClick={exportData}
-              className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50"
+              onClick={() => setShowJsonModal(true)}
+              className="bg-black text-white px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-800 text-sm"
             >
-              <HiDownload /> Download Drive Backup
+              <HiCode /> View Saved DB JSON
             </button>
-            <label className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50 cursor-pointer">
+            <button
+              onClick={exportData}
+              className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50 text-sm"
+            >
+              <HiDownload /> Download Backup
+            </button>
+            <label className="bg-white border border-gray-300 px-4 py-2 rounded-full font-semibold flex items-center gap-2 hover:bg-gray-50 cursor-pointer text-sm">
               <HiUpload /> Import JSON
-              <input
-                type="file"
-                accept=".json"
-                onChange={importData}
-                className="hidden"
-              />
+              <input type="file" accept=".json" onChange={importData} className="hidden" />
             </label>
           </div>
         </div>
+
+        {/* LIVE STORAGE CONFIRMATION RECEIPT (Shows immediately after saving) */}
+        {lastSavedReceipt && (
+          <div className="bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-5 mb-8 shadow-md flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <HiCheckCircle className="text-3xl text-emerald-600 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <div className="text-sm font-black text-emerald-900">
+                  ✅ {lastSavedReceipt.action} Successfully at {lastSavedReceipt.time}!
+                </div>
+                <div>
+                  <strong>Post #{lastSavedReceipt.id}:</strong> {lastSavedReceipt.heading}
+                </div>
+                <div>
+                  <strong>1. Live Database:</strong>{" "}
+                  <code className="bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                    {lastSavedReceipt.database}
+                  </code>
+                </div>
+                <div>
+                  <strong>2. Local Drive File:</strong>{" "}
+                  <code className="bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                    {lastSavedReceipt.driveFile}
+                  </code>
+                </div>
+                <div>
+                  <strong>3. Uploaded Image Path:</strong>{" "}
+                  <code className="bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                    {lastSavedReceipt.image || "Default image"}
+                  </code>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowJsonModal(true)}
+                className="bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-full hover:bg-emerald-700"
+              >
+                Inspect Saved JSON
+              </button>
+              <button
+                onClick={() => setLastSavedReceipt(null)}
+                className="text-emerald-700 hover:text-black p-1"
+              >
+                <HiX className="text-lg" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
@@ -447,7 +507,6 @@ const Admin = ({ isAdmin }) => {
                 </button>
               </div>
               <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Left column */}
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -457,7 +516,7 @@ const Admin = ({ isAdmin }) => {
                       name="type"
                       value={formData.type}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                     >
                       <option value="news">News</option>
                       <option value="blog">Blog</option>
@@ -472,7 +531,7 @@ const Admin = ({ isAdmin }) => {
                       name="heading"
                       value={formData.heading}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                       placeholder="Enter heading"
                     />
                   </div>
@@ -485,7 +544,7 @@ const Admin = ({ isAdmin }) => {
                       name="subHeading"
                       value={formData.subHeading}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                       placeholder="Enter sub heading"
                     />
                   </div>
@@ -498,7 +557,7 @@ const Admin = ({ isAdmin }) => {
                       rows="4"
                       value={formData.description}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                       placeholder="Write full content..."
                     />
                   </div>
@@ -510,7 +569,7 @@ const Admin = ({ isAdmin }) => {
                       name="category"
                       value={formData.category}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                     >
                       {categories.map((cat) => (
                         <option key={cat} value={cat}>
@@ -521,11 +580,10 @@ const Admin = ({ isAdmin }) => {
                   </div>
                 </div>
 
-                {/* Right column */}
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Image
+                      Cover Picture (Upload from PC)
                     </label>
                     <div className="flex items-center gap-4">
                       <button
@@ -543,7 +601,7 @@ const Admin = ({ isAdmin }) => {
                         className="hidden"
                       />
                       {uploadingImage && (
-                        <span className="ml-2 text-sm text-blue-500">Uploading...</span>
+                        <span className="text-sm text-blue-500">Uploading...</span>
                       )}
                       {imagePreview && !uploadingImage && (
                         <button
@@ -556,7 +614,7 @@ const Admin = ({ isAdmin }) => {
                       )}
                     </div>
                     {imagePreview && (
-                      <div className="mt-2">
+                      <div className="mt-3">
                         <img
                           src={imagePreview || FALLBACK_IMAGE}
                           onError={(event) => {
@@ -564,8 +622,11 @@ const Admin = ({ isAdmin }) => {
                             event.currentTarget.src = FALLBACK_IMAGE;
                           }}
                           alt="Preview"
-                          className="h-24 w-auto rounded-lg border border-gray-200 object-cover"
+                          className="h-32 w-full rounded-xl border border-gray-200 object-cover"
                         />
+                        <p className="text-[11px] text-emerald-700 mt-1 font-semibold">
+                          ✓ Image ready: {formData.image}
+                        </p>
                       </div>
                     )}
                   </div>
@@ -580,7 +641,7 @@ const Admin = ({ isAdmin }) => {
                         name="uploadedDate"
                         value={formData.uploadedDate}
                         onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                        className="w-full border border-gray-300 rounded-xl px-4 py-2"
                       />
                     </div>
                     <div>
@@ -592,7 +653,7 @@ const Admin = ({ isAdmin }) => {
                         name="uploadedTime"
                         value={formData.uploadedTime}
                         onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                        className="w-full border border-gray-300 rounded-xl px-4 py-2"
                       />
                     </div>
                   </div>
@@ -605,7 +666,7 @@ const Admin = ({ isAdmin }) => {
                       name="day"
                       value={formData.day}
                       onChange={handleChange}
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2 focus:ring-2 focus:ring-[#ff0000] focus:border-transparent"
+                      className="w-full border border-gray-300 rounded-xl px-4 py-2"
                     >
                       <option value="">Auto</option>
                       {daysOfWeek.map((d) => (
@@ -678,7 +739,7 @@ const Admin = ({ isAdmin }) => {
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="bg-white border border-gray-200 rounded-full px-4 py-2 text-sm focus:ring-2 focus:ring-[#ff0000]"
+            className="bg-white border border-gray-200 rounded-full px-4 py-2 text-sm"
           >
             <option value="all">All Types</option>
             <option value="news">News</option>
@@ -687,7 +748,7 @@ const Admin = ({ isAdmin }) => {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-white border border-gray-200 rounded-full px-4 py-2 text-sm focus:ring-2 focus:ring-[#ff0000]"
+            className="bg-white border border-gray-200 rounded-full px-4 py-2 text-sm"
           >
             <option value="all">All Status</option>
             <option value="active">Active</option>
@@ -695,14 +756,11 @@ const Admin = ({ isAdmin }) => {
           </select>
         </div>
 
-        {/* Posts Table */}
+        {/* Posts Table WITH PICTURE THUMBNAILS */}
         <div className="bg-white rounded-3xl shadow-xl overflow-hidden">
           {filteredPosts.length === 0 ? (
             <div className="text-center py-16">
               <p className="text-gray-500 text-lg">No posts found.</p>
-              <p className="text-gray-400 text-sm">
-                Add your first post by clicking "Add New Post".
-              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -710,11 +768,11 @@ const Admin = ({ isAdmin }) => {
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">ID</th>
+                    <th className="px-4 py-3 text-left font-semibold text-gray-600">Picture</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Heading</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Type</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Category</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Likes</th>
-                    <th className="px-4 py-3 text-left font-semibold text-gray-600">Comments</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Status</th>
                     <th className="px-4 py-3 text-left font-semibold text-gray-600">Actions</th>
                   </tr>
@@ -722,8 +780,19 @@ const Admin = ({ isAdmin }) => {
                 <tbody className="divide-y divide-gray-100">
                   {filteredPosts.map((post) => (
                     <tr key={post.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 text-gray-500">{post.id}</td>
-                      <td className="px-4 py-3 font-medium text-black max-w-50 truncate">
+                      <td className="px-4 py-3 text-gray-500 font-bold">#{post.id}</td>
+                      <td className="px-4 py-3">
+                        <img
+                          src={postImage(post.image)}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = FALLBACK_IMAGE;
+                          }}
+                          alt={post.heading}
+                          className="w-16 h-11 rounded-lg object-cover border border-gray-200"
+                        />
+                      </td>
+                      <td className="px-4 py-3 font-medium text-black max-w-60 truncate">
                         {post.heading}
                       </td>
                       <td className="px-4 py-3">
@@ -743,12 +812,6 @@ const Admin = ({ isAdmin }) => {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="flex items-center gap-1">
-                          <HiChatAlt className="text-blue-500" />{" "}
-                          {Array.isArray(post.comments) ? post.comments.length : post.comments || 0}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-bold ${post.status === "active"
                             ? "bg-green-100 text-green-700"
@@ -759,7 +822,7 @@ const Admin = ({ isAdmin }) => {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
                           <button
                             onClick={() => editPost(post)}
                             className="text-blue-600 hover:text-blue-800 p-1 rounded hover:bg-blue-50"
@@ -776,11 +839,8 @@ const Admin = ({ isAdmin }) => {
                           </button>
                           <button
                             onClick={() => toggleStatus(post.id)}
-                            className={`p-1 rounded ${post.status === "active"
-                              ? "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                              : "text-green-600 hover:text-green-800 hover:bg-green-50"
-                              }`}
-                            title={post.status === "active" ? "Set Inactive" : "Set Active"}
+                            className="p-1 rounded text-gray-500 hover:bg-gray-100"
+                            title="Toggle Status"
                           >
                             {post.status === "active" ? (
                               <HiEyeOff className="text-lg" />
@@ -797,10 +857,34 @@ const Admin = ({ isAdmin }) => {
             </div>
           )}
         </div>
-        <div className="mt-4 text-sm text-gray-400 text-center">
-          Total {filteredPosts.length} posts (of {posts.length} total)
-        </div>
       </div>
+
+      {/* LIVE SAVED DATABASE JSON MODAL */}
+      {showJsonModal && (
+        <div className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-gray-900 text-emerald-400 rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-gray-700">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+              <div>
+                <h3 className="text-white font-bold text-base">
+                  Live Saved Database Records ({posts.length} Posts)
+                </h3>
+                <p className="text-xs text-gray-400">
+                  Synced with MongoDB &amp; backend/backups/air_news_drive_backup.json
+                </p>
+              </div>
+              <button
+                onClick={() => setShowJsonModal(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <HiX className="text-2xl" />
+              </button>
+            </div>
+            <pre className="text-xs overflow-auto max-h-[65vh] bg-black/60 p-4 rounded-2xl">
+              {JSON.stringify(posts, null, 2)}
+            </pre>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
