@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   HiLocationMarker,
   HiPhone,
@@ -7,6 +7,8 @@ import {
   HiUser,
   HiMail,
   HiChatAlt,
+  HiCheckCircle,
+  HiExclamationCircle,
 } from "react-icons/hi";
 import { FaPaperPlane, FaFacebookF, FaTwitter, FaInstagram, FaYoutube } from "react-icons/fa";
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/mzegzagz";
@@ -18,6 +20,12 @@ const Contact = () => {
     message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [modalState, setModalState] = useState({
+    open: false,
+    type: "success",
+    senderName: "",
+    message: "",
+  });
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -25,7 +33,20 @@ const Contact = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!FORMSPREE_ENDPOINT) {
+      setModalState({
+        open: true,
+        type: "error",
+        senderName: formData.name,
+        message: "Formspree URL is missing. Please add your Formspree endpoint in Contact.jsx.",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
+    const currentName = formData.name;
+
     try {
       const res = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
@@ -45,11 +66,23 @@ const Contact = () => {
         throw new Error("Form submission failed");
       }
 
-      alert(`Thank you, ${formData.name}! Your message has been sent successfully.`);
+      setModalState({
+        open: true,
+        type: "success",
+        senderName: currentName,
+        message:
+          "We have received your message. Our team at Air University Kharian Campus will review your query and get back to you shortly.",
+      });
       setFormData({ name: "", email: "", message: "" });
     } catch (err) {
       console.error("Formspree error:", err);
-      alert("Could not send message. Please check your Formspree ID or internet connection.");
+      setModalState({
+        open: true,
+        type: "error",
+        senderName: currentName,
+        message:
+          "Could not send your message. Please check your Formspree URL or internet connection and try again.",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -245,6 +278,63 @@ const Contact = () => {
           </motion.div>
         </div>
       </div>
+
+      {/* Professional Custom Confirmation Popup Modal */}
+      <AnimatePresence>
+        {modalState.open && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setModalState((prev) => ({ ...prev, open: false }))}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 15 }}
+              transition={{ type: "spring", stiffness: 320, damping: 25 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-md w-full p-7 text-center shadow-2xl border border-gray-100"
+            >
+              <div
+                className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${modalState.type === "success"
+                  ? "bg-green-50 text-green-600"
+                  : "bg-red-50 text-[#ff0000]"
+                  }`}
+              >
+                {modalState.type === "success" ? (
+                  <HiCheckCircle className="text-4xl" />
+                ) : (
+                  <HiExclamationCircle className="text-4xl" />
+                )}
+              </div>
+
+              <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#ff0000] bg-red-50 px-3 py-1 rounded-full mb-2">
+                AirNews • AU Kharian
+              </span>
+
+              <h3 className="text-2xl font-extrabold text-gray-900 mb-2">
+                {modalState.type === "success"
+                  ? `Thank You${modalState.senderName ? `, ${modalState.senderName}` : ""}!`
+                  : "Message Not Sent"}
+              </h3>
+
+              <p className="text-gray-600 text-sm leading-relaxed mb-6">
+                {modalState.message}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setModalState((prev) => ({ ...prev, open: false }))}
+                className="w-full bg-[#ff0000] hover:bg-red-700 text-white font-bold py-3 rounded-xl shadow-md transition-all"
+              >
+                Done
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

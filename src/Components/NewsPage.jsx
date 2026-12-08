@@ -2,7 +2,7 @@ import { POSTS_URL, postImage, FALLBACK_IMAGE } from '../lib/api';
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FaRegHeart, FaHeart, FaRegComment, FaRegPaperPlane } from "react-icons/fa";
-import { HiX } from "react-icons/hi";
+import { HiX, HiMail } from "react-icons/hi";
 
 const API_URL = POSTS_URL;
 
@@ -31,17 +31,18 @@ const getFirstSentence = (text) => {
   return text.slice(0, 120) + (text.length > 120 ? '...' : '');
 };
 
-// Helper: safely get comment count whether comments is a number or array
-const getCommentCount = (comments) => {
-  if (Array.isArray(comments)) return comments.length;
-  if (typeof comments === "number") return comments;
-  return 0;
-};
-
-// Helper: safely get comment list array
+// Helper: normalize both existing string comments & frontend { email, text } objects
 const getCommentList = (comments) => {
-  if (Array.isArray(comments)) return comments;
-  return [];
+  if (!Array.isArray(comments)) return [];
+  return comments.map((c) => {
+    if (typeof c === "string") {
+      return { email: "AU Student", text: c };
+    }
+    return {
+      email: c?.email || "AU Student",
+      text: c?.text || "",
+    };
+  });
 };
 
 // Animation variants
@@ -74,10 +75,22 @@ const NewsPage = () => {
   const [expandedPosts, setExpandedPosts] = useState({});
   const [userLikes, setUserLikes] = useState({});
 
-  // Comment modal state
+  // Frontend-only comments storage (no backend writes)
+  const [localComments, setLocalComments] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("airnews_local_comments") || "{}");
+    } catch {
+      return {};
+    }
+  });
+
+  // Comment modal & Email identity state
   const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
   const [activePost, setActivePost] = useState(null);
   const [newCommentText, setNewCommentText] = useState("");
+  const [commenterEmail, setCommenterEmail] = useState(() => localStorage.getItem("airnews_user_email") || "");
+  const [emailInput, setEmailInput] = useState("");
+  const [showEmailPrompt, setShowEmailPrompt] = useState(false);
 
   // Load posts from server
   const fetchPosts = async () => {
@@ -108,15 +121,11 @@ const NewsPage = () => {
     fetchPosts();
   }, []);
 
-  // Update post on server
-  const updatePostOnServer = async (updatedPost) => {
-    const res = await fetch(`${API_URL}/${updatedPost.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updatedPost),
-    });
-    if (!res.ok) throw new Error("Failed to update post");
-    return await res.json();
+  // Combine initial post comments with frontend-only added comments
+  const getCombinedComments = (post) => {
+    const baseComments = getCommentList(post?.comments);
+    const addedComments = localComments[post?.id] || [];
+    return [...baseComments, ...addedComments];
   };
 
   // Like handler
@@ -136,15 +145,16 @@ const NewsPage = () => {
     localStorage.setItem("newsLikes", JSON.stringify({ ...userLikes, [postId]: newLikeState }));
 
     try {
-      await updatePostOnServer({ ...post, likes: updatedLikes });
-    } catch (err) {
-      setPosts(posts);
-      setUserLikes((prev) => ({ ...prev, [postId]: isLiked }));
-      localStorage.setItem("newsLikes", JSON.stringify({ ...userLikes, [postId]: isLiked }));
+      await fetch(`${API_URL}/${postId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ likes: updatedLikes }),
+      });
+    } catch {
+      // Keep UI responsive even if offline
     }
   };
 
-  // Toggle expanded description
   const toggleExpand = (postId) => {
     setExpandedPosts((prev) => ({ ...prev, [postId]: !prev[postId] }));
   };
@@ -152,6 +162,7 @@ const NewsPage = () => {
   // Comments
   const openCommentModal = (post) => {
     setActivePost(post);
+    setShowEmailPrompt(false);
     setIsCommentModalOpen(true);
   };
 
@@ -159,37 +170,55 @@ const NewsPage = () => {
     setIsCommentModalOpen(false);
     setActivePost(null);
     setNewCommentText("");
+    setShowEmailPrompt(false);
   };
 
-  const handleAddComment = async (e) => {
+  // Save comment ONLY on frontend (no backend call)
+  const addFrontendComment = (emailToUse, textToSave) => {
+    if (!textToSave.trim() || !activePost) return;
+
+    const newCommentObj = {
+      email: emailToUse.trim(),
+      text: textToSave.trim(),
+    };
+
+    const updatedForPost = [...(localComments[activePost.id] || []), newCommentObj];
+    const updatedAllLocal = { ...localComments, [activePost.id]: updatedForPost };
+
+    setLocalComments(updatedAllLocal);
+    localStorage.setItem("airnews_local_comments", JSON.stringify(updatedAllLocal));
+    setNewCommentText("");
+    setShowEmailPrompt(false);
+  };
+
+  const handleAddComment = (e) => {
     e.preventDefault();
     if (!newCommentText.trim() || !activePost) return;
 
-    const newComment = newCommentText.trim();
-    const existingComments = getCommentList(activePost.comments);
-    const updatedComments = [...existingComments, newComment];
-    const updatedPost = { ...activePost, comments: updatedComments };
+    if (!commenterEmail) {
+      setEmailInput("");
+      setShowEmailPrompt(true);
+      return;
+    }
 
-    const updatedPosts = posts.map((p) =>
-      p.id === activePost.id ? updatedPost : p
-    );
-    setPosts(updatedPosts);
-    setActivePost(updatedPost);
-    setNewCommentText("");
+    addFrontendComment(commenterEmail, newCommentText);
+  };
 
-    try {
-      await updatePostOnServer(updatedPost);
-    } catch (err) {
-      const rollbackPosts = posts.map((p) =>
-        p.id === activePost.id ? activePost : p
-      );
-      setPosts(rollbackPosts);
-      setActivePost(activePost);
-      alert("Failed to add comment. Please try again.");
+  const handleConfirmEmail = (e) => {
+    e.preventDefault();
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) return;
+
+    localStorage.setItem("airnews_user_email", trimmedEmail);
+    setCommenterEmail(trimmedEmail);
+
+    if (newCommentText.trim()) {
+      addFrontendComment(trimmedEmail, newCommentText);
+    } else {
+      setShowEmailPrompt(false);
     }
   };
 
-  // Share
   const handleShare = (title) => {
     if (navigator.share) {
       navigator.share({ title, url: window.location.href });
@@ -270,6 +299,7 @@ const NewsPage = () => {
                 const fullDesc = post.description || '';
                 const firstSentence = getFirstSentence(fullDesc);
                 const showReadMore = fullDesc.length > firstSentence.length;
+                const totalCommentsCount = getCombinedComments(post).length;
 
                 return (
                   <motion.div
@@ -341,7 +371,7 @@ const NewsPage = () => {
                           className="cursor-pointer hover:underline"
                           onClick={() => openCommentModal(post)}
                         >
-                          {getCommentCount(post.comments)} comments
+                          {totalCommentsCount} comments
                         </span>
                       </div>
                     </div>
@@ -371,7 +401,7 @@ const NewsPage = () => {
         </AnimatePresence>
       </div>
 
-      {/* Comment Modal */}
+      {/* Comment Modal with Email Identity (Frontend Only) */}
       {isCommentModalOpen && activePost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <motion.div
@@ -381,44 +411,103 @@ const NewsPage = () => {
             transition={{ type: "spring", stiffness: 300, damping: 25 }}
             className="bg-white w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
           >
+            {/* Modal Header */}
             <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="font-extrabold text-gray-900 text-base">Comments</h3>
+              <div>
+                <h3 className="font-extrabold text-gray-900 text-base">Comments</h3>
+                {commenterEmail && (
+                  <p className="text-[11px] text-gray-500 flex items-center gap-1.5 mt-0.5">
+                    Commenting as <span className="font-bold text-gray-800">{commenterEmail}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailInput(commenterEmail);
+                        setShowEmailPrompt(true);
+                      }}
+                      className="text-[#ff0000] font-semibold hover:underline ml-1"
+                    >
+                      Change
+                    </button>
+                  </p>
+                )}
+              </div>
               <button onClick={closeCommentModal} className="p-1 rounded-full hover:bg-gray-200 text-gray-600 transition-colors">
                 <HiX className="w-6 h-6" />
               </button>
             </div>
+
+            {/* Comments List */}
             <div className="p-4 flex-1 overflow-y-auto space-y-4 min-h-[250px]">
-              {getCommentList(activePost.comments).length === 0 ? (
+              {getCombinedComments(activePost).length === 0 ? (
                 <p className="text-center text-sm text-gray-400 py-8">No comments yet. Start the conversation!</p>
               ) : (
-                getCommentList(activePost.comments).map((comment, index) => (
+                getCombinedComments(activePost).map((comment, index) => (
                   <div key={index} className="flex gap-3 items-start">
-                    <div className="w-7 h-7 bg-gray-200 rounded-full flex items-center justify-center font-bold text-xs text-gray-600 flex-shrink-0">
-                      AU
+                    <div className="w-8 h-8 bg-red-50 border border-red-100 rounded-full flex items-center justify-center font-bold text-xs text-[#ff0000] uppercase flex-shrink-0">
+                      {comment.email?.slice(0, 2) || "AU"}
                     </div>
-                    <div className="bg-gray-50 rounded-2xl p-3 text-sm text-gray-800 max-w-[85%] break-words">
-                      {comment}
+                    <div className="bg-gray-50 rounded-2xl px-3.5 py-2.5 text-sm text-gray-800 max-w-[85%] break-words">
+                      <p className="text-[11px] font-bold text-[#ff0000] mb-0.5">
+                        {comment.email}
+                      </p>
+                      <p className="text-gray-800 leading-snug">{comment.text}</p>
                     </div>
                   </div>
                 ))
               )}
             </div>
-            <form onSubmit={handleAddComment} className="p-4 border-t border-gray-100 flex gap-2 items-center bg-white">
-              <input
-                type="text"
-                placeholder="Add a comment..."
-                value={newCommentText}
-                onChange={(e) => setNewCommentText(e.target.value)}
-                className="flex-1 border border-gray-200 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff0000] focus:border-transparent transition-shadow"
-              />
-              <button
-                type="submit"
-                disabled={!newCommentText.trim()}
-                className="text-[#ff0000] font-bold text-sm px-4 py-2 hover:bg-red-50 rounded-full transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
-              >
-                Post
-              </button>
-            </form>
+
+            {/* Continue with Email Prompt */}
+            {showEmailPrompt ? (
+              <form onSubmit={handleConfirmEmail} className="p-4 border-t border-red-100 bg-red-50/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-gray-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <HiMail className="text-[#ff0000] text-base" /> Continue with Email to Post Comment
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailPrompt(false)}
+                    className="text-xs text-gray-500 hover:text-gray-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    placeholder="e.g. 247301@students.au.edu.pk"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="flex-1 bg-white border border-gray-200 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff0000]"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-[#ff0000] hover:bg-red-700 text-white font-bold text-xs px-4 py-2 rounded-full transition-colors whitespace-nowrap"
+                  >
+                    Continue & Post
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleAddComment} className="p-4 border-t border-gray-100 flex gap-2 items-center bg-white">
+                <input
+                  type="text"
+                  placeholder={commenterEmail ? `Comment as ${commenterEmail}...` : "Write a comment..."}
+                  value={newCommentText}
+                  onChange={(e) => setNewCommentText(e.target.value)}
+                  className="flex-1 border border-gray-200 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff0000] focus:border-transparent transition-shadow"
+                />
+                <button
+                  type="submit"
+                  disabled={!newCommentText.trim()}
+                  className="text-[#ff0000] font-bold text-sm px-4 py-2 hover:bg-red-50 rounded-full transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
+                >
+                  Post
+                </button>
+              </form>
+            )}
           </motion.div>
         </div>
       )}

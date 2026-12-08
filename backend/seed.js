@@ -236,7 +236,7 @@ const campusDemoPosts = [
         "category": "events",
         "isTrending": true,
         "isLocal": true,
-        "likes": 0,
+        "likes": 1,
         "comments": [],
         "uploadedDate": "2026-12-08",
         "uploadedTime": "10:38",
