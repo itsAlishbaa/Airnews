@@ -232,7 +232,7 @@ const NewsPage = () => {
             transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
             className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-[#FF0000] bg-red-50 px-4 py-1.5 rounded-full mb-3"
           >
-            Breaking News
+            Air University Updates
           </motion.span>
           <h2 className="text-4xl md:text-5xl font-serif font-bold text-gray-900 tracking-tight leading-tight">
             Latest <span className="text-[#FF0000]">News</span>
@@ -282,11 +282,11 @@ const NewsPage = () => {
                     {/* Header */}
                     <div className="p-4 flex items-center justify-between border-b border-gray-50">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 bg-[#ff0000] rounded-full flex items-center justify-center font-bold text-white text-sm shadow-sm">
-                          {post.heading?.charAt(0) || "U"}
+                        <div className="w-8 h-8 bg-[#ff0000] rounded-full flex items-center justify-center font-bold text-white text-xs shadow-sm">
+                          AU
                         </div>
                         <span className="font-bold text-gray-900 text-sm tracking-tight">
-                          {post.author || "UnfilterPoint"}
+                          {post.author || "AirNews"}
                         </span>
                       </div>
                       <span className="text-xs text-gray-400 font-medium">
@@ -294,13 +294,16 @@ const NewsPage = () => {
                       </span>
                     </div>
 
-                    {/* Image – 4:5 */}
-                    <div className="aspect-[4/5] relative overflow-hidden bg-gray-50">
+                    {/* Full Image – Uncropped Instagram Feed Style */}
+                    <div className="w-full bg-gray-50 flex items-center justify-center overflow-hidden">
                       <img
                         src={postImage(post.image)}
-                        onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = FALLBACK_IMAGE; }}
+                        onError={(event) => {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = FALLBACK_IMAGE;
+                        }}
                         alt={post.heading}
-                        className="w-full h-full object-cover select-none"
+                        className="w-full h-auto max-h-[650px] object-contain block select-none"
                       />
                     </div>
 
@@ -391,7 +394,7 @@ const NewsPage = () => {
                 getCommentList(activePost.comments).map((comment, index) => (
                   <div key={index} className="flex gap-3 items-start">
                     <div className="w-7 h-7 bg-gray-200 rounded-full flex items-center justify-center font-bold text-xs text-gray-600 flex-shrink-0">
-                      U
+                      AU
                     </div>
                     <div className="bg-gray-50 rounded-2xl p-3 text-sm text-gray-800 max-w-[85%] break-words">
                       {comment}
