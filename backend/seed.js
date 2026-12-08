@@ -16,7 +16,8 @@ const campusDemoPosts = [
         "likes": 84,
         "comments": [
             "Admit cards AUKC portal par live ho gaye hain!",
-            "Best of luck everyone at Kharian Campus!"
+            "Best of luck everyone at Kharian Campus!",
+            "idk"
         ],
         "uploadedDate": "2026-12-06",
         "uploadedTime": "09:30",
@@ -249,7 +250,7 @@ async function seedDB() {
         await mongoose.connect(process.env.MONGO_URI);
         await Post.deleteMany({});
         await Post.insertMany(campusDemoPosts);
-        console.log("✅ " + campusDemoPosts.length + " Air University Kharian Campus Posts successfully seeded into MongoDB!");
+        console.log("✅ " + campusDemoPosts.length + " Air University Posts successfully seeded into MongoDB!");
         process.exit();
     } catch (err) {
         console.error("❌ Error seeding database:", err);

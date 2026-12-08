@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 
 const Marquee = () => {
   const breakingNews =
-    "⚠️ BREAKING NEWS: Benzyo launches fully functional Instagram-style enterprise dashboard portal layout updates...";
+    "🚨 BREAKING NEWS: Air University Hackathon is going to happen soon at Air University Kharian Campus! Go and register yourself now to showcase your coding & innovation skills...";
 
   // Duplicate the text to create seamless loop
   const items = [breakingNews, breakingNews, breakingNews, breakingNews];

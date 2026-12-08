@@ -9,6 +9,7 @@ import {
   HiChatAlt,
 } from "react-icons/hi";
 import { FaPaperPlane, FaFacebookF, FaTwitter, FaInstagram, FaYoutube } from "react-icons/fa";
+const FORMSPREE_ENDPOINT = "https://formspree.io/f/mzegzagz";
 
 const Contact = () => {
   const [formData, setFormData] = useState({
@@ -25,27 +26,50 @@ const Contact = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    alert(`Thank you, ${formData.name}! We'll get back to you soon.`);
-    setFormData({ name: "", email: "", message: "" });
-    setIsSubmitting(false);
+    try {
+      const res = await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          name: formData.name,
+          email: formData.email,
+          message: formData.message,
+          _subject: `New AirNews Contact Message from ${formData.name}`,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Form submission failed");
+      }
+
+      alert(`Thank you, ${formData.name}! Your message has been sent successfully.`);
+      setFormData({ name: "", email: "", message: "" });
+    } catch (err) {
+      console.error("Formspree error:", err);
+      alert("Could not send message. Please check your Formspree ID or internet connection.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const contactInfo = [
     {
       icon: HiLocationMarker,
       title: "Visit Us",
-      detail: "Atlaas Plaza near Medicare Hospital, Kharian, Punjab",
+      detail: "Air University Kharian Campus, Baharwal Road, Near Bismillah Chowk, G.T. Road, Kharian, Punjab",
     },
     {
       icon: HiPhone,
       title: "Call Us",
-      detail: "+92 (342) 5964061",
+      detail: "+92 (053) 7388706",
     },
     {
       icon: HiOutlineMail,
       title: "Email Us",
-      detail: "info@unfilterpoint.com",
+      detail: "aukc@students.au.edu.pk",
     },
   ];
 
@@ -71,11 +95,9 @@ const Contact = () => {
       />
 
       <div className="max-w-6xl w-full relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-8 bg-white/60 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden border border-white/50">
-       
+        {/* LEFT SIDE – Info */}
         <div className="bg-linear-to-br from-[#ff0000] to-black p-8 md:p-12 flex flex-col justify-between text-white">
           <div>
-
-
             <motion.h2
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -90,8 +112,7 @@ const Contact = () => {
               transition={{ delay: 0.3, duration: 0.6 }}
               className="mt-4 text-white/80 text-lg max-w-sm"
             >
-              We’re here to help and answer any question you might have. We look
-              forward to hearing from you.
+              We’re here to help and answer any question you might have at Air University Kharian Campus. We look forward to hearing from you.
             </motion.p>
           </div>
 
@@ -103,7 +124,7 @@ const Contact = () => {
           >
             {contactInfo.map((item, idx) => (
               <div key={idx} className="flex items-start gap-4">
-                <div className="bg-white/20 p-2 rounded-lg">
+                <div className="bg-white/20 p-2 rounded-lg shrink-0">
                   <item.icon className="text-white text-xl" />
                 </div>
                 <div>
@@ -161,7 +182,7 @@ const Contact = () => {
                     onChange={handleChange}
                     required
                     className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#ff0000] focus:border-transparent transition-all"
-                    placeholder="John Doe"
+                    placeholder="Enter your name"
                   />
                 </div>
               </div>
@@ -178,7 +199,7 @@ const Contact = () => {
                     onChange={handleChange}
                     required
                     className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#ff0000] focus:border-transparent transition-all"
-                    placeholder="you@example.com"
+                    placeholder="you@students.au.edu.pk"
                   />
                 </div>
               </div>
