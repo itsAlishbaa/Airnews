@@ -14,30 +14,62 @@ app.use(express.json());
 // Ensure directories exist
 const imagesDir = path.join(__dirname, "public/images");
 const backupDir = path.join(__dirname, "backups");
+const seedFilePath = path.join(__dirname, "seed.js");
+
 if (!fs.existsSync(imagesDir)) fs.mkdirSync(imagesDir, { recursive: true });
 if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
 
 app.use("/images", express.static(imagesDir));
 
-// Auto-Backup Helper: Saves all MongoDB posts to local drive JSON file
-async function syncDriveBackup() {
+// Auto-Sync Helper: Updates BOTH local drive backup JSON AND backend/seed.js automatically
+async function syncAllStorage() {
   try {
-    const allPosts = await Post.find().sort({ id: -1 }).lean();
+    const allPosts = await Post.find().sort({ id: 1 }).lean();
+
+    // Clean MongoDB internal fields (_id, __v) for clean seed.js & backup
+    const cleanPosts = allPosts.map(({ _id, __v, ...rest }) => rest);
+
+    // 1. Save to Local Drive Backup JSON
     const backupFile = path.join(backupDir, "air_news_drive_backup.json");
     fs.writeFileSync(
       backupFile,
       JSON.stringify(
         {
           exportedAt: new Date().toISOString(),
-          totalPosts: allPosts.length,
-          posts: allPosts,
+          totalPosts: cleanPosts.length,
+          posts: cleanPosts,
         },
         null,
         2
       )
     );
+
+    // 2. Overwrite backend/seed.js so newly added/edited posts appear directly in seed.js
+    const seedFileContent = `require("dotenv").config();
+const mongoose = require("mongoose");
+const Post = require("./models/Post");
+
+const campusDemoPosts = ${JSON.stringify(cleanPosts, null, 4)};
+
+async function seedDB() {
+    try {
+        await mongoose.connect(process.env.MONGO_URI);
+        await Post.deleteMany({});
+        await Post.insertMany(campusDemoPosts);
+        console.log("✅ " + campusDemoPosts.length + " Air University Posts successfully seeded into MongoDB!");
+        process.exit();
+    } catch (err) {
+        console.error("❌ Error seeding database:", err);
+        process.exit(1);
+    }
+}
+
+seedDB();
+`;
+    fs.writeFileSync(seedFilePath, seedFileContent, "utf-8");
+    console.log(`🔄 Synced ${cleanPosts.length} posts to MongoDB, seed.js, and drive backup!`);
   } catch (err) {
-    console.error("Backup sync error:", err);
+    console.error("Storage sync error:", err);
   }
 }
 
@@ -45,8 +77,7 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(async () => {
     console.log("✅ MongoDB Connected Successfully");
-    await syncDriveBackup();
-    console.log("💾 Local Drive Backup synced at:", path.join(backupDir, "air_news_drive_backup.json"));
+    await syncAllStorage();
   })
   .catch((err) => console.error("❌ MongoDB Connection Error:", err));
 
@@ -68,7 +99,7 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// Dedicated Image Upload Endpoint (supports both /upload and /posts/upload)
+// Dedicated Image Upload Endpoint
 const handleImageUpload = (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No image file uploaded" });
   res.json({ imageUrl: `/images/${req.file.filename}` });
@@ -86,14 +117,14 @@ app.post("/admin/login", (req, res) => {
   return res.status(401).json({ success: false, message: "Incorrect Administrator Password" });
 });
 
-// Download Drive Backup Endpoint (Admin Only)
+// Download Drive Backup Endpoint
 app.get("/admin/backup", verifyAdmin, async (req, res) => {
-  await syncDriveBackup();
+  await syncAllStorage();
   const backupFile = path.join(backupDir, "air_news_drive_backup.json");
   res.download(backupFile, `AirNews_Backup_${new Date().toISOString().slice(0, 10)}.json`);
 });
 
-// GET All Posts (Public - Students & Admin)
+// GET All Posts (Newest first on frontend)
 app.get("/posts", async (req, res) => {
   try {
     const filter = {};
@@ -119,7 +150,7 @@ app.get("/posts/:id", async (req, res) => {
   }
 });
 
-// POST Create Post (Admin Password Required)
+// POST Create Post (Saves to MongoDB + seed.js + Drive Backup)
 app.post("/posts", verifyAdmin, upload.single("image"), async (req, res) => {
   try {
     const lastPost = await Post.findOne().sort({ id: -1 });
@@ -147,12 +178,13 @@ app.post("/posts", verifyAdmin, upload.single("image"), async (req, res) => {
     });
 
     await newPost.save();
-    await syncDriveBackup();
+    await syncAllStorage();
 
     res.status(201).json({
       ...newPost.toObject(),
       _storageInfo: {
         database: "MongoDB (air_news -> posts)",
+        seedFile: seedFilePath,
         driveBackupFile: path.join(backupDir, "air_news_drive_backup.json"),
         imageSavedAs: newPost.image || "No custom image",
       },
@@ -162,7 +194,7 @@ app.post("/posts", verifyAdmin, upload.single("image"), async (req, res) => {
   }
 });
 
-// UPDATE Post (Supports both PATCH & PUT for Likes, Comments, and Admin Edits)
+// UPDATE Post (Likes, Comments, Edits -> syncs MongoDB + seed.js + Drive Backup)
 const handleUpdatePost = async (req, res) => {
   try {
     const updated = await Post.findOneAndUpdate(
@@ -171,12 +203,13 @@ const handleUpdatePost = async (req, res) => {
       { new: true }
     );
     if (!updated) return res.status(404).json({ error: "Post not found" });
-    await syncDriveBackup();
+    await syncAllStorage();
 
     res.json({
       ...updated.toObject(),
       _storageInfo: {
         database: "MongoDB (air_news -> posts)",
+        seedFile: seedFilePath,
         driveBackupFile: path.join(backupDir, "air_news_drive_backup.json"),
         imageSavedAs: updated.image || "No custom image",
       },
@@ -189,11 +222,11 @@ const handleUpdatePost = async (req, res) => {
 app.patch("/posts/:id", handleUpdatePost);
 app.put("/posts/:id", handleUpdatePost);
 
-// DELETE Post (Admin Password Required)
+// DELETE Post (Removes from MongoDB + seed.js + Drive Backup)
 app.delete("/posts/:id", verifyAdmin, async (req, res) => {
   try {
     await Post.findOneAndDelete({ id: Number(req.params.id) });
-    await syncDriveBackup();
+    await syncAllStorage();
     res.json({ message: "Deleted successfully" });
   } catch (err) {
     res.status(500).json({ error: err.message });
