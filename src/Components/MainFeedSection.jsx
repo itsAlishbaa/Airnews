@@ -225,11 +225,11 @@ const MainFeedSection = () => {
                   {/* Header */}
                   <div className="p-4 flex items-center justify-between border-b border-gray-50">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 bg-[#ff0000] rounded-full flex items-center justify-center font-bold text-white text-sm shadow-sm">
-                        {post.heading?.charAt(0) || "U"}
+                      <div className="w-8 h-8 bg-[#ff0000] rounded-full flex items-center justify-center font-bold text-white text-xs shadow-sm">
+                        AU
                       </div>
                       <span className="font-bold text-gray-900 text-sm tracking-tight">
-                        {post.author || "UnfilterPoint"}
+                        {post.author || "AirNews"}
                       </span>
                     </div>
                     <span className="text-xs text-gray-400 font-medium">
@@ -237,13 +237,16 @@ const MainFeedSection = () => {
                     </span>
                   </div>
 
-                  {/* Image – 4:5 */}
-                  <div className="aspect-4/5 relative overflow-hidden bg-gray-50">
+                  {/* Full Image – Uncropped Instagram Feed Style */}
+                  <div className="w-full bg-gray-50 flex items-center justify-center overflow-hidden">
                     <img
                       src={postImage(post.image)}
-                        onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = FALLBACK_IMAGE; }}
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = FALLBACK_IMAGE;
+                      }}
                       alt={post.heading}
-                      className="w-full h-full object-cover select-none"
+                      className="w-full h-auto max-h-[650px] object-contain block select-none"
                     />
                   </div>
 
@@ -330,7 +333,10 @@ const MainFeedSection = () => {
                       <div className="h-36 w-full overflow-hidden bg-gray-200">
                         <img
                           src={postImage(blog.image)}
-                        onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = FALLBACK_IMAGE; }}
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = FALLBACK_IMAGE;
+                          }}
                           alt={blog.heading}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
@@ -377,7 +383,7 @@ const MainFeedSection = () => {
                 getCommentList(activePost.comments).map((comment, index) => (
                   <div key={index} className="flex gap-3 items-start animate-slideIn">
                     <div className="w-7 h-7 bg-gray-200 rounded-full flex items-center justify-center font-bold text-xs text-gray-600 shrink-0">
-                      U
+                      AU
                     </div>
                     <div className="bg-gray-50 rounded-2xl p-3 text-sm text-gray-800 max-w-[85%] wrap-break-word">
                       {comment}
