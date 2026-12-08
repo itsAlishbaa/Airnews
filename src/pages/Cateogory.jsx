@@ -189,8 +189,8 @@ const Category = () => {
             variants={pillVariants}
             onClick={() => setActiveCategory("all")}
             className={`px-5 py-2.5 rounded-full text-sm font-semibold transition-all duration-300 shadow-sm ${activeCategory === "all"
-                ? "bg-[#ff0000] text-white shadow-red-200 scale-105"
-                : "bg-white text-gray-700 hover:bg-[#ff0000]/10 hover:text-[#ff0000]"
+              ? "bg-[#ff0000] text-white shadow-red-200 scale-105"
+              : "bg-white text-gray-700 hover:bg-[#ff0000]/10 hover:text-[#ff0000]"
               }`}
           >
             All ({posts.length})
@@ -204,8 +204,8 @@ const Category = () => {
                 variants={pillVariants}
                 onClick={() => setActiveCategory(cat.slug)}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all duration-300 shadow-sm ${activeCategory === cat.slug
-                    ? "bg-[#ff0000] text-white shadow-red-200 scale-105"
-                    : "bg-white text-gray-700 hover:bg-[#ff0000]/10 hover:text-[#ff0000]"
+                  ? "bg-[#ff0000] text-white shadow-red-200 scale-105"
+                  : "bg-white text-gray-700 hover:bg-[#ff0000]/10 hover:text-[#ff0000]"
                   }`}
               >
                 {Icon && <Icon className="text-base" />}
@@ -266,8 +266,8 @@ const Category = () => {
                       {/* Type Badge */}
                       <span
                         className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-md flex items-center gap-1 ${isNews
-                            ? "bg-blue-600 text-white"
-                            : "bg-purple-600 text-white"
+                          ? "bg-blue-600 text-white"
+                          : "bg-purple-600 text-white"
                           }`}
                       >
                         {isNews ? (
@@ -305,7 +305,7 @@ const Category = () => {
                       <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
                         <div className="flex items-center gap-1 text-xs text-gray-400">
                           <HiOutlineUser className="text-[#ff0000]" />
-                          <span>{post.author || "UnfilterPoint"}</span>
+                          <span>{post.author || "AirNews"}</span>
                         </div>
                         {post.type === "blog" && (
                           <Link
