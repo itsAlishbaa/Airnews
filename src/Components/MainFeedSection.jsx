@@ -2,9 +2,13 @@ import { POSTS_URL, postImage, FALLBACK_IMAGE } from '../lib/api';
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { FaRegHeart, FaHeart, FaRegComment, FaRegPaperPlane } from "react-icons/fa";
-import { HiX, HiMail } from "react-icons/hi";
+import { FcGoogle } from "react-icons/fc";
+import { HiX } from "react-icons/hi";
 
 const API_URL = POSTS_URL;
+
+
+const GOOGLE_CLIENT_ID = "687019001877-323dsonobjg405njsa401g0j9dsie2h9.apps.googleusercontent.com";
 
 // Helper: format relative time
 const formatTimeAgo = (dateStr, timeStr) => {
@@ -31,15 +35,17 @@ const getFirstSentence = (text) => {
   return text.slice(0, 120) + (text.length > 120 ? '...' : '');
 };
 
-// Helper: normalize both existing string comments & frontend { email, text } objects
+// Helper: normalize existing string comments & Google user comment objects
 const getCommentList = (comments) => {
   if (!Array.isArray(comments)) return [];
   return comments.map((c) => {
     if (typeof c === "string") {
-      return { email: "AU Student", text: c };
+      return { name: "AU Student", email: "student@au.edu.pk", picture: "", text: c };
     }
     return {
-      email: c?.email || "AU Student",
+      name: c?.name || c?.email?.split("@")[0] || "AU Student",
+      email: c?.email || "",
+      picture: c?.picture || "",
       text: c?.text || "",
     };
   });
@@ -62,13 +68,32 @@ const MainFeedSection = () => {
     }
   });
 
-  // Comment modal & Email identity state
+  // Google authenticated user state
+  const [googleUser, setGoogleUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("airnews_google_user") || "null");
+    } catch {
+      return null;
+    }
+  });
+
+  // Comment modal state
   const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
   const [activePost, setActivePost] = useState(null);
   const [newCommentText, setNewCommentText] = useState("");
-  const [commenterEmail, setCommenterEmail] = useState(() => localStorage.getItem("airnews_user_email") || "");
-  const [emailInput, setEmailInput] = useState("");
-  const [showEmailPrompt, setShowEmailPrompt] = useState(false);
+  const [showGooglePrompt, setShowGooglePrompt] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  // Load Google Identity Services script automatically
+  useEffect(() => {
+    if (document.getElementById("google-gsi-script")) return;
+    const script = document.createElement("script");
+    script.id = "google-gsi-script";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    document.body.appendChild(script);
+  }, []);
 
   // Fetch posts from server
   const fetchPosts = async () => {
@@ -110,7 +135,6 @@ const MainFeedSection = () => {
     fetchPosts();
   }, []);
 
-  // Helper: combine initial post comments with frontend-only added comments
   const getCombinedComments = (post) => {
     const baseComments = getCommentList(post?.comments);
     const addedComments = localComments[post?.id] || [];
@@ -140,7 +164,7 @@ const MainFeedSection = () => {
         body: JSON.stringify({ likes: updatedLikes }),
       });
     } catch {
-      // Keep UI responsive even if offline
+      // Keep UI responsive
     }
   };
 
@@ -148,10 +172,9 @@ const MainFeedSection = () => {
     setExpandedPosts((prev) => ({ ...prev, [postId]: !prev[postId] }));
   };
 
-  // Comments modal
   const openCommentModal = (post) => {
     setActivePost(post);
-    setShowEmailPrompt(false);
+    setShowGooglePrompt(false);
     setIsCommentModalOpen(true);
   };
 
@@ -159,15 +182,17 @@ const MainFeedSection = () => {
     setIsCommentModalOpen(false);
     setActivePost(null);
     setNewCommentText("");
-    setShowEmailPrompt(false);
+    setShowGooglePrompt(false);
   };
 
   // Save comment ONLY on frontend (no backend call)
-  const addFrontendComment = (emailToUse, textToSave) => {
+  const addFrontendComment = (userProfile, textToSave) => {
     if (!textToSave.trim() || !activePost) return;
 
     const newCommentObj = {
-      email: emailToUse.trim(),
+      name: userProfile.name,
+      email: userProfile.email,
+      picture: userProfile.picture || "",
       text: textToSave.trim(),
     };
 
@@ -177,36 +202,74 @@ const MainFeedSection = () => {
     setLocalComments(updatedAllLocal);
     localStorage.setItem("airnews_local_comments", JSON.stringify(updatedAllLocal));
     setNewCommentText("");
-    setShowEmailPrompt(false);
+    setShowGooglePrompt(false);
+  };
+
+  // Trigger real Google Account Chooser Popup
+  const handleContinueWithGoogle = () => {
+    if (!window.google || !window.google.accounts) {
+      alert("Google Sign-In is still loading. Please try again in a second.");
+      return;
+    }
+
+    if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
+      alert("Please paste your Google Client ID in MainFeedSection.jsx (line 11).");
+      return;
+    }
+
+    setIsGoogleLoading(true);
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: "openid email profile",
+      prompt: "select_account",
+      callback: async (tokenResponse) => {
+        if (tokenResponse.error || !tokenResponse.access_token) {
+          setIsGoogleLoading(false);
+          return;
+        }
+        try {
+          const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+            headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+          });
+          const profile = await userInfoRes.json();
+
+          const userObj = {
+            name: profile.name || profile.email.split("@")[0],
+            email: profile.email,
+            picture: profile.picture || "",
+          };
+
+          localStorage.setItem("airnews_google_user", JSON.stringify(userObj));
+          setGoogleUser(userObj);
+
+          // Automatically post the pending comment immediately after Google login
+          if (newCommentText.trim()) {
+            addFrontendComment(userObj, newCommentText);
+          } else {
+            setShowGooglePrompt(false);
+          }
+        } catch (err) {
+          console.error("Google profile fetch error:", err);
+        } finally {
+          setIsGoogleLoading(false);
+        }
+      },
+    });
+
+    tokenClient.requestAccessToken();
   };
 
   const handleAddComment = (e) => {
     e.preventDefault();
     if (!newCommentText.trim() || !activePost) return;
 
-    // Ask user to continue with email if not set yet
-    if (!commenterEmail) {
-      setEmailInput("");
-      setShowEmailPrompt(true);
+    // If user hasn't signed in with Google yet, show the Continue with Google prompt
+    if (!googleUser) {
+      setShowGooglePrompt(true);
       return;
     }
 
-    addFrontendComment(commenterEmail, newCommentText);
-  };
-
-  const handleConfirmEmail = (e) => {
-    e.preventDefault();
-    const trimmedEmail = emailInput.trim();
-    if (!trimmedEmail || !trimmedEmail.includes("@")) return;
-
-    localStorage.setItem("airnews_user_email", trimmedEmail);
-    setCommenterEmail(trimmedEmail);
-
-    if (newCommentText.trim()) {
-      addFrontendComment(trimmedEmail, newCommentText);
-    } else {
-      setShowEmailPrompt(false);
-    }
+    addFrontendComment(googleUser, newCommentText);
   };
 
   const handleShare = (title) => {
@@ -396,7 +459,7 @@ const MainFeedSection = () => {
         </div>
       </div>
 
-      {/* Comment Modal with Email Identity (Frontend Only) */}
+      {/* Comment Modal with Real Google OAuth */}
       {isCommentModalOpen && activePost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
@@ -404,20 +467,22 @@ const MainFeedSection = () => {
             <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <div>
                 <h3 className="font-extrabold text-gray-900 text-base">Comments</h3>
-                {commenterEmail && (
-                  <p className="text-[11px] text-gray-500 flex items-center gap-1.5 mt-0.5">
-                    Commenting as <span className="font-bold text-gray-800">{commenterEmail}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmailInput(commenterEmail);
-                        setShowEmailPrompt(true);
-                      }}
-                      className="text-[#ff0000] font-semibold hover:underline ml-1"
-                    >
-                      Change
-                    </button>
-                  </p>
+                {googleUser && (
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    {googleUser.picture && (
+                      <img src={googleUser.picture} alt="" className="w-4 h-4 rounded-full" />
+                    )}
+                    <p className="text-[11px] text-gray-600">
+                      <span className="font-bold text-gray-900">{googleUser.name}</span> ({googleUser.email})
+                      <button
+                        type="button"
+                        onClick={handleContinueWithGoogle}
+                        className="text-[#ff0000] font-semibold hover:underline ml-1.5"
+                      >
+                        Switch Account
+                      </button>
+                    </p>
+                  </div>
                 )}
               </div>
               <button onClick={closeCommentModal} className="p-1 rounded-full hover:bg-gray-200 text-gray-600 transition-colors">
@@ -432,13 +497,24 @@ const MainFeedSection = () => {
               ) : (
                 getCombinedComments(activePost).map((comment, index) => (
                   <div key={index} className="flex gap-3 items-start animate-slideIn">
-                    <div className="w-8 h-8 bg-red-50 border border-red-100 rounded-full flex items-center justify-center font-bold text-xs text-[#ff0000] uppercase shrink-0">
-                      {comment.email?.slice(0, 2) || "AU"}
-                    </div>
+                    {comment.picture ? (
+                      <img
+                        src={comment.picture}
+                        alt={comment.name}
+                        className="w-8 h-8 rounded-full object-cover border border-gray-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 bg-red-50 border border-red-100 rounded-full flex items-center justify-center font-bold text-xs text-[#ff0000] uppercase shrink-0">
+                        {comment.name?.slice(0, 2) || "AU"}
+                      </div>
+                    )}
                     <div className="bg-gray-50 rounded-2xl px-3.5 py-2.5 text-sm text-gray-800 max-w-[85%] break-words">
-                      <p className="text-[11px] font-bold text-[#ff0000] mb-0.5">
-                        {comment.email}
-                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                        <span className="text-xs font-extrabold text-gray-900">{comment.name}</span>
+                        {comment.email && (
+                          <span className="text-[11px] font-medium text-[#ff0000]">• {comment.email}</span>
+                        )}
+                      </div>
                       <p className="text-gray-800 leading-snug">{comment.text}</p>
                     </div>
                   </div>
@@ -446,44 +522,36 @@ const MainFeedSection = () => {
               )}
             </div>
 
-            {/* Continue with Email Prompt */}
-            {showEmailPrompt ? (
-              <form onSubmit={handleConfirmEmail} className="p-4 border-t border-red-100 bg-red-50/60 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-gray-900 uppercase tracking-wide flex items-center gap-1.5">
-                    <HiMail className="text-[#ff0000] text-base" /> Continue with Email to Post Comment
-                  </span>
+            {/* Professional Continue with Google Prompt (No manual typing!) */}
+            {showGooglePrompt ? (
+              <div className="p-5 border-t border-gray-100 bg-gray-50 flex flex-col items-center text-center space-y-3">
+                <p className="text-xs font-semibold text-gray-600">
+                  Sign in with your Google account to post your comment with your verified ID
+                </p>
+                <div className="flex items-center gap-3 w-full justify-center">
                   <button
                     type="button"
-                    onClick={() => setShowEmailPrompt(false)}
-                    className="text-xs text-gray-500 hover:text-gray-800"
+                    onClick={handleContinueWithGoogle}
+                    disabled={isGoogleLoading}
+                    className="flex items-center justify-center gap-3 bg-white hover:bg-gray-50 text-gray-800 font-bold text-sm px-6 py-2.5 rounded-full border border-gray-300 shadow-sm hover:shadow transition-all active:scale-95 disabled:opacity-60"
+                  >
+                    <FcGoogle className="text-xl" />
+                    <span>{isGoogleLoading ? "Connecting to Google..." : "Continue with Google"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowGooglePrompt(false)}
+                    className="text-xs font-semibold text-gray-400 hover:text-gray-700 px-2"
                   >
                     Cancel
                   </button>
                 </div>
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    required
-                    autoFocus
-                    placeholder="e.g. 247301@students.au.edu.pk"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    className="flex-1 bg-white border border-gray-200 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff0000]"
-                  />
-                  <button
-                    type="submit"
-                    className="bg-[#ff0000] hover:bg-red-700 text-white font-bold text-xs px-4 py-2 rounded-full transition-colors whitespace-nowrap"
-                  >
-                    Continue & Post
-                  </button>
-                </div>
-              </form>
+              </div>
             ) : (
               <form onSubmit={handleAddComment} className="p-4 border-t border-gray-100 flex gap-2 items-center bg-white">
                 <input
                   type="text"
-                  placeholder={commenterEmail ? `Comment as ${commenterEmail}...` : "Write a comment..."}
+                  placeholder={googleUser ? `Comment as ${googleUser.name}...` : "Write a comment..."}
                   value={newCommentText}
                   onChange={(e) => setNewCommentText(e.target.value)}
                   className="flex-1 border border-gray-200 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff0000] focus:border-transparent transition-shadow"
