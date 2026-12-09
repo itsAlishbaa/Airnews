@@ -216,6 +216,16 @@ const NewsPage = () => {
     setShowGooglePrompt(false);
   };
 
+  // Logout Google user
+  const handleGoogleLogout = () => {
+    localStorage.removeItem("airnews_google_user");
+    setGoogleUser(null);
+    setShowGooglePrompt(false);
+    if (window.google?.accounts?.id) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+  };
+
   // Trigger real Google Account Chooser Popup
   const handleContinueWithGoogle = () => {
     if (!window.google || !window.google.accounts) {
@@ -490,6 +500,14 @@ const NewsPage = () => {
                         className="text-[#ff0000] font-semibold hover:underline ml-1.5"
                       >
                         Switch Account
+                      </button>
+                      <span className="mx-1 text-gray-300">|</span>
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogout}
+                        className="text-gray-500 font-semibold hover:text-[#ff0000] hover:underline"
+                      >
+                        Logout
                       </button>
                     </p>
                   </div>
