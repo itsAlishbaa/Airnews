@@ -15,15 +15,106 @@ import {
   HiDownload,
   HiLogout,
 } from "react-icons/hi";
+import { FcGoogle } from "react-icons/fc";
 import { API_BASE_URL } from "../lib/api";
+
+const GOOGLE_CLIENT_ID = "687019001877-323dsonobjg405njsa401g0j9dsie2h9.apps.googleusercontent.com";
 
 const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const inputRef = useRef(null);
   const navigate = useNavigate();
+
+  // Google authenticated user state (synced with comments)
+  const [googleUser, setGoogleUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("airnews_google_user") || "null");
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    const syncAuth = () => {
+      try {
+        setGoogleUser(JSON.parse(localStorage.getItem("airnews_google_user") || "null"));
+      } catch {
+        setGoogleUser(null);
+      }
+    };
+    window.addEventListener("airnews-auth-change", syncAuth);
+    window.addEventListener("storage", syncAuth);
+    return () => {
+      window.removeEventListener("airnews-auth-change", syncAuth);
+      window.removeEventListener("storage", syncAuth);
+    };
+  }, []);
+
+  // Load Google Identity Services script if not already loaded
+  useEffect(() => {
+    if (document.getElementById("google-gsi-script")) return;
+    const script = document.createElement("script");
+    script.id = "google-gsi-script";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    document.body.appendChild(script);
+  }, []);
+
+  const handleGoogleSignIn = () => {
+    if (!window.google || !window.google.accounts) {
+      alert("Google Sign-In is still loading. Please try again in a second.");
+      return;
+    }
+
+    setIsGoogleLoading(true);
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: "openid email profile",
+      prompt: "select_account",
+      callback: async (tokenResponse) => {
+        if (tokenResponse.error || !tokenResponse.access_token) {
+          setIsGoogleLoading(false);
+          return;
+        }
+        try {
+          const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+            headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+          });
+          const profile = await userInfoRes.json();
+
+          const userObj = {
+            name: profile.name || profile.email.split("@")[0],
+            email: profile.email,
+            picture: profile.picture || "",
+          };
+
+          localStorage.setItem("airnews_google_user", JSON.stringify(userObj));
+          setGoogleUser(userObj);
+          window.dispatchEvent(new Event("airnews-auth-change"));
+        } catch (err) {
+          console.error("Google profile fetch error:", err);
+        } finally {
+          setIsGoogleLoading(false);
+        }
+      },
+    });
+
+    tokenClient.requestAccessToken();
+  };
+
+  const handleGoogleLogout = () => {
+    localStorage.removeItem("airnews_google_user");
+    setGoogleUser(null);
+    window.dispatchEvent(new Event("airnews-auth-change"));
+    if (window.google?.accounts?.id) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+  };
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -100,8 +191,8 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
   return (
     <nav
       className={`sticky top-0 z-50 transition-all duration-300 ${scrolled
-          ? "bg-white/80 backdrop-blur-md shadow-lg"
-          : "bg-white shadow-md"
+        ? "bg-white/80 backdrop-blur-md shadow-lg"
+        : "bg-white shadow-md"
         }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -153,7 +244,7 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
             ))}
           </div>
 
-          {/* Right side: Search + Student/Admin Controls */}
+          {/* Right side: Search + Google Sign In/Out + Student/Admin Controls */}
           <div className="flex items-center space-x-2.5">
             {/* Search Icon */}
             <button
@@ -163,6 +254,43 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
             >
               <HiSearch className="h-5 w-5" />
             </button>
+
+            {/* Google User Sign In / Logout Button (Desktop) */}
+            {googleUser ? (
+              <div className="hidden md:flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-full pl-2 pr-3 py-1">
+                {googleUser.picture ? (
+                  <img
+                    src={googleUser.picture}
+                    alt={googleUser.name}
+                    className="w-6 h-6 rounded-full object-cover border border-gray-300"
+                  />
+                ) : (
+                  <div className="w-6 h-6 rounded-full bg-red-100 text-[#ff0000] font-bold text-[10px] flex items-center justify-center uppercase">
+                    {googleUser.name?.slice(0, 2) || "AU"}
+                  </div>
+                )}
+                <span className="text-xs font-bold text-gray-800 max-w-[90px] truncate">
+                  {googleUser.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleGoogleLogout}
+                  className="text-xs font-bold text-[#ff0000] hover:underline ml-1"
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={isGoogleLoading}
+                className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-800 border border-gray-300 shadow-sm hover:bg-gray-50 transition-all disabled:opacity-60"
+              >
+                <FcGoogle className="text-base" />
+                <span>{isGoogleLoading ? "Signing in..." : "Sign in"}</span>
+              </button>
+            )}
 
             {isAdmin ? (
               <div className="hidden md:flex items-center gap-2">
@@ -268,7 +396,7 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="flex flex-col items-center justify-center h-full space-y-6 text-2xl px-4"
+              className="flex flex-col items-center justify-center h-full space-y-5 text-2xl px-4"
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -297,8 +425,40 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
                 );
               })}
 
+              {/* Google User Sign In / Logout Button (Mobile) */}
+              {googleUser ? (
+                <div className="flex items-center gap-3 bg-gray-100 px-5 py-2.5 rounded-full text-base">
+                  {googleUser.picture && (
+                    <img src={googleUser.picture} alt="" className="w-7 h-7 rounded-full" />
+                  )}
+                  <span className="font-bold text-gray-900 text-sm">{googleUser.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleGoogleLogout();
+                      closeMenu();
+                    }}
+                    className="text-sm font-bold text-[#ff0000] underline ml-1"
+                  >
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu();
+                    handleGoogleSignIn();
+                  }}
+                  className="bg-white text-gray-800 border border-gray-300 px-8 py-3 rounded-full text-lg font-bold shadow-md flex items-center gap-3"
+                >
+                  <FcGoogle className="text-2xl" />
+                  <span>Sign in with Google</span>
+                </button>
+              )}
+
               {isAdmin ? (
-                <div className="flex flex-col items-center gap-3 pt-4">
+                <div className="flex flex-col items-center gap-3 pt-2">
                   <NavLink
                     to="/admin"
                     onClick={closeMenu}
@@ -322,7 +482,7 @@ const Navbar = ({ isAdmin = false, onOpenAdminModal, onLogoutAdmin }) => {
                     closeMenu();
                     onOpenAdminModal?.();
                   }}
-                  className="mt-4 bg-[#ff0000] text-white px-8 py-3 rounded-full text-lg font-bold shadow-lg flex items-center gap-3"
+                  className="mt-2 bg-[#ff0000] text-white px-8 py-3 rounded-full text-lg font-bold shadow-lg flex items-center gap-3"
                 >
                   <HiShieldCheck /> Admin Login
                 </button>

@@ -17,7 +17,13 @@ const campusDemoPosts = [
         "comments": [
             "Admit cards AUKC portal par live ho gaye hain!",
             "Best of luck everyone at Kharian Campus!",
-            "idk"
+            "idk",
+            {
+                "name": "Alishba Qadeer",
+                "email": "247301@students.au.edu.pk",
+                "picture": "https://lh3.googleusercontent.com/a/ACg8ocKFw7w72crmcFrXbMdh4M8UAxAO8VD68aInVRkXPLEaATxCTw=s96-c",
+                "text": "kjk"
+            }
         ],
         "uploadedDate": "2026-12-06",
         "uploadedTime": "09:30",
@@ -230,8 +236,8 @@ const campusDemoPosts = [
         "id": 13,
         "type": "news",
         "heading": "Air Hackathon",
-        "subHeading": "Hackathon is gonna happen....",
-        "description": "hacakthon is gonna happen  in this week do register yourself",
+        "subHeading": "Hackathon is gonna happenghhg....",
+        "description": "hacakthon is gonna happen  in this week do register yourselfg",
         "image": "/images/1796801416855-483347975.jpg",
         "category": "events",
         "isTrending": true,
